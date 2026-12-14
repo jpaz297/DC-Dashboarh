@@ -1,0 +1,1661 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Duracreto | Torre de Control - Gestión de Compras</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            concrete: {
+              950: '#090b0e',
+              900: '#10141a',
+              850: '#161b23',
+              800: '#1e2530',
+              700: '#2d3748',
+              600: '#4a5568',
+            },
+            duracreto: {
+              amber: '#f59e0b',
+              orange: '#ea580c',
+              steel: '#38bdf8',
+              emerald: '#10b981',
+              crimson: '#ef4444'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Personalización de scrollbars y micro-animaciones */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #10141a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2d3748;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #f59e0b;
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.85); opacity: 0.9; }
+      70% { transform: scale(1.6); opacity: 0; }
+      100% { transform: scale(1.6); opacity: 0; }
+    }
+    .live-pulse::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background-color: inherit;
+      animation: pulse-ring 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+    .glass-panel {
+      background: rgba(22, 27, 35, 0.88);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .light-mode .glass-panel {
+      background: rgba(255, 255, 255, 0.95);
+      border: 1px solid rgba(15, 23, 42, 0.09);
+    }
+  </style>
+</head>
+<body class="bg-concrete-950 text-slate-100 font-sans antialiased selection:bg-amber-500 selection:text-slate-950 transition-colors duration-200">
+
+  <!-- TOAST / MENSAJES NO INTRUSIVOS (Sin alert()) -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- MODAL DE CONFIGURACIÓN Y CONEXIÓN GOOGLE SHEETS -->
+  <div id="configModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-concrete-900 border border-slate-700 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+        <div class="flex items-center gap-3">
+          <div class="p-2.5 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30">
+            <i data-lucide="database" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-lg font-bold text-white">Conexión en Tiempo Real — Google Sheets</h3>
+            <p class="text-xs text-slate-400">Configuración de origen de datos para Duracreto Compras</p>
+          </div>
+        </div>
+        <button onclick="toggleConfigModal(false)" class="p-2 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Diagnóstico de Conexión -->
+      <div id="connectionDiagBox" class="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Estado Técnico de Lectura</span>
+          <span id="diagBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300">Verificando...</span>
+        </div>
+        <p id="diagMessage" class="text-xs text-slate-300 leading-relaxed">
+          Conectando al libro <code class="text-amber-400 font-mono">1XY4DfS09NrMKbnGHho8K-QBuLBEwsPYlFT1Cpw6CpRc</code> mediante Google Visualization API.
+        </p>
+      </div>
+
+      <!-- ID o Enlace de Google Sheet -->
+      <div class="space-y-3">
+        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+          URL o ID del Google Sheet de Distribución
+        </label>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="sheetUrlInput" type="text"
+            value="https://docs.google.com/spreadsheets/d/1XY4DfS09NrMKbnGHho8K-QBuLBEwsPYlFT1Cpw6CpRc/edit?gid=0#gid=0"
+            class="flex-1 bg-concrete-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-amber-500"
+            placeholder="Pega aquí la URL completa o el ID del documento..." />
+          <button onclick="saveSheetUrlAndSync()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition shrink-0">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+            Conectar y Leer
+          </button>
+        </div>
+        <p class="text-[11px] text-slate-400">
+          Pestañas consultadas automáticamente: <span class="text-slate-200 font-mono">Carga de Trabajo</span>, <span class="text-slate-200 font-mono">PDT PAGO</span>, <span class="text-slate-200 font-mono">PDT FIRMA ADMON</span> y <span class="text-slate-200 font-mono">Cerrado</span>.
+        </p>
+      </div>
+
+      <!-- Guía rápida si la hoja es privada -->
+      <div class="p-4 rounded-xl bg-sky-950/30 border border-sky-800/40 space-y-2">
+        <h4 class="text-xs font-bold text-sky-300 flex items-center gap-2">
+          <i data-lucide="shield-check" class="w-4 h-4"></i>
+          ¿Cómo habilitar lectura automática en vivo sin exponer edición?
+        </h4>
+        <ol class="text-xs text-slate-300 space-y-1 list-decimal list-inside leading-relaxed">
+          <li>Abre tu Google Sheet de Duracreto y haz clic en el botón verde <strong>Compartir</strong> (arriba a la derecha).</li>
+          <li>En <em>Acceso general</em>, cambia de "Restringido" a <strong>Cualquier persona con el enlace</strong>.</li>
+          <li>Asegúrate de dejar el rol en <strong>Lector</strong> (nadie externo podrá modificar datos; solo Zully, Hector y tú).</li>
+          <li>Presiona <strong>Conectar y Leer</strong> arriba para reflejar los +11,000 registros en tiempo real.</li>
+        </ol>
+      </div>
+
+      <!-- Respaldo Manual CSV -->
+      <div class="border-t border-slate-800 pt-4 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Respaldo Offline: Cargar archivo CSV exportado</span>
+          <button onclick="restoreDemoData()" class="text-xs text-amber-400 hover:underline">Restaurar Dataset Base Duracreto</button>
+        </div>
+        <label class="flex items-center justify-center gap-2 w-full p-3 rounded-xl border border-dashed border-slate-700 hover:border-amber-500/70 bg-concrete-950/60 cursor-pointer transition text-xs text-slate-300">
+          <i data-lucide="upload-cloud" class="w-4 h-4 text-amber-400"></i>
+          <span>Seleccionar archivo <code class="text-amber-300">.csv</code> descargado desde Google Sheets</span>
+          <input id="csvFileInput" type="file" accept=".csv,.txt" class="hidden" onchange="handleCsvUpload(event)" />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE DETALLE DE SOLPED -->
+  <div id="detailModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-concrete-900 border border-slate-700 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-start justify-between border-b border-slate-800 pb-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="modalPrioridad" class="px-2 py-0.5 rounded text-xs font-bold">URG</span>
+            <span id="modalSolped" class="font-mono text-base font-bold text-amber-400">110006042</span>
+          </div>
+          <h3 id="modalMaterial" class="text-sm font-semibold text-white mt-1">Descripción de Material</h3>
+        </div>
+        <button onclick="closeDetailModal()" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="modalBody" class="grid grid-cols-2 gap-3 text-xs"></div>
+      <div class="p-3 rounded-xl bg-concrete-950 border border-slate-800">
+        <span class="text-[11px] uppercase tracking-wider text-slate-400 block mb-1">Bitácora / Comentarios del Comprador</span>
+        <p id="modalComentarios" class="text-xs text-slate-200 leading-relaxed"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- BARRA SUPERIOR DE NAVEGACIÓN Y CONTROL EN VIVO -->
+  <header class="sticky top-0 z-40 bg-concrete-900/95 backdrop-blur-md border-b border-slate-800/90">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      
+      <!-- Identidad Corporativa Duracreto -->
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-500/20 text-slate-950 font-black text-lg tracking-tighter">
+            DC
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">DURACRETO</h1>
+              <span class="hidden sm:inline-block px-2 py-0.5 rounded-md bg-slate-800 text-amber-400 text-[11px] font-semibold border border-slate-700">
+                TORRE DE CONTROL · COMPRAS
+              </span>
+            </div>
+            <p class="text-xs text-slate-400">Distribución de Solicitudes de Pedido (Solped) &amp; Control de SLA</p>
+          </div>
+        </div>
+
+        <!-- Botón móvil config -->
+        <button onclick="toggleConfigModal(true)" class="lg:hidden p-2 rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700">
+          <i data-lucide="settings" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Controles de Sincronización en Tiempo Real -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <!-- Pill de Estado de Conexión -->
+        <button onclick="toggleConfigModal(true)" id="connectionStatusBtn"
+          class="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-concrete-950 border border-slate-800 hover:border-amber-500/50 transition text-left">
+          <span class="relative flex h-2.5 w-2.5">
+            <span id="statusDot" class="live-pulse relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-400"></span>
+          </span>
+          <div class="leading-tight">
+            <div id="statusLabel" class="text-xs font-semibold text-amber-300">Sincronizando...</div>
+            <div id="lastUpdatedLabel" class="text-[10px] text-slate-400 font-mono">Iniciando lectura</div>
+          </div>
+        </button>
+
+        <!-- Selector de Intervalo de Actualización -->
+        <div class="flex items-center bg-concrete-950 border border-slate-800 rounded-xl px-2.5 py-1.5 gap-2">
+          <i data-lucide="timer" class="w-3.5 h-3.5 text-amber-400"></i>
+          <select id="refreshIntervalSelect" onchange="updateRefreshInterval()"
+            class="bg-transparent text-xs font-medium text-slate-200 focus:outline-none cursor-pointer">
+            <option value="15" class="bg-concrete-900">Cada 15 seg</option>
+            <option value="30" selected class="bg-concrete-900">Cada 30 seg</option>
+            <option value="60" class="bg-concrete-900">Cada 1 min</option>
+            <option value="300" class="bg-concrete-900">Cada 5 min</option>
+            <option value="0" class="bg-concrete-900">Manual</option>
+          </select>
+          <span id="countdownBadge" class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-amber-400">30s</span>
+        </div>
+
+        <!-- Botón Sincronizar Ahora -->
+        <button id="syncNowBtn" onclick="syncFromGoogleSheets(true)"
+          class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-bold text-xs shadow-lg shadow-amber-500/15 transition">
+          <i id="syncIcon" data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          <span>Sincronizar</span>
+        </button>
+
+        <!-- Acceso directo al Google Sheet -->
+        <a href="https://docs.google.com/spreadsheets/d/1XY4DfS09NrMKbnGHho8K-QBuLBEwsPYlFT1Cpw6CpRc/edit?gid=0#gid=0"
+           target="_blank" rel="noopener noreferrer"
+           class="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition"
+           title="Abrir hoja maestra en Google Sheets">
+          <i data-lucide="external-link" class="w-3.5 h-3.5 text-emerald-400"></i>
+          <span>Sheet</span>
+        </a>
+
+        <!-- Botón Configurar Conexión -->
+        <button onclick="toggleConfigModal(true)"
+          class="hidden lg:flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span>Fuente</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- BANNER INFORMATIVO DE MODO DEMOSTRACIÓN / PERMISOS -->
+  <div id="demoBanner" class="hidden bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-slate-900 border-b border-amber-500/30">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2.5 text-amber-200">
+        <i data-lucide="info" class="w-4 h-4 text-amber-400 shrink-0"></i>
+        <span>
+          <strong>Vista con Dataset Representativo de Duracreto:</strong> El navegador no pudo leer el Google Sheet directamente (hoja con acceso restringido o bloqueo de red). Para ver los +11,000 registros en vivo, activa <em>"Cualquier persona con el enlace puede ver"</em> en Google Sheets o carga tu CSV.
+        </span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="toggleConfigModal(true)" class="px-3 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold hover:bg-amber-400 transition">
+          Activar Conexión en Vivo
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- BARRA DE FILTROS GLOBALES DE GESTIÓN -->
+    <section class="glass-panel rounded-2xl p-4 shadow-xl">
+      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 mb-3">
+        <div class="flex items-center gap-2">
+          <i data-lucide="filter" class="w-4 h-4 text-amber-400"></i>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Filtros Ejecutivos de Control</h2>
+          <span id="activeFilterCount" class="hidden px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-300">0 filtros activos</span>
+        </div>
+
+        <!-- Tabs rápidas por Bandeja / Pestaña del Excel -->
+        <div class="flex flex-wrap items-center gap-1.5" id="sheetTabPills">
+          <button data-tab="ALL" onclick="setTabFilter('ALL')" class="tab-pill active px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500 text-slate-950 transition">
+            Consolidado Global
+          </button>
+          <button data-tab="Carga de Trabajo" onclick="setTabFilter('Carga de Trabajo')" class="tab-pill px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
+            Carga Activa
+          </button>
+          <button data-tab="PDT FIRMA ADMON" onclick="setTabFilter('PDT FIRMA ADMON')" class="tab-pill px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
+            PDT Firma Admon
+          </button>
+          <button data-tab="PDT PAGO" onclick="setTabFilter('PDT PAGO')" class="tab-pill px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
+            PDT Pago
+          </button>
+          <button data-tab="Cerrado" onclick="setTabFilter('Cerrado')" class="tab-pill px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
+            Cerrado / Atendido
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+        <!-- Filtro Comprador -->
+        <div>
+          <label class="block text-[11px] font-medium text-slate-400 mb-1">Responsable / Comprador</label>
+          <select id="filterBuyer" onchange="applyFilters()" class="w-full bg-concrete-950 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500">
+            <option value="ALL">Todos los Compradores</option>
+            <option value="ZULLY">ZULLY</option>
+            <option value="HECTOR">HECTOR</option>
+            <option value="JUAN MANUEL">JUAN MANUEL (Jefe Compras)</option>
+            <option value="OTROS">Otros / Sin Asignar</option>
+          </select>
+        </div>
+
+        <!-- Filtro Mes de Asignación -->
+        <div>
+          <label class="block text-[11px] font-medium text-slate-400 mb-1">Mes de Asignación</label>
+          <select id="filterMonth" onchange="applyFilters()" class="w-full bg-concrete-950 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500">
+            <option value="ALL">Todos los Meses</option>
+            <option value="enero">Enero</option>
+            <option value="febrero">Febrero</option>
+            <option value="marzo">Marzo</option>
+            <option value="abril">Abril</option>
+            <option value="mayo">Mayo</option>
+            <option value="junio">Junio</option>
+            <option value="julio">Julio</option>
+            <option value="agosto">Agosto</option>
+            <option value="septiembre">Septiembre</option>
+            <option value="octubre">Octubre</option>
+            <option value="noviembre">Noviembre</option>
+            <option value="diciembre">Diciembre</option>
+          </select>
+        </div>
+
+        <!-- Filtro Prioridad -->
+        <div>
+          <label class="block text-[11px] font-medium text-slate-400 mb-1">Prioridad Solped</label>
+          <select id="filterPriority" onchange="applyFilters()" class="w-full bg-concrete-950 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500">
+            <option value="ALL">Todas (URG + NOR)</option>
+            <option value="URG">URG — Urgente</option>
+            <option value="NOR">NOR — Normal</option>
+          </select>
+        </div>
+
+        <!-- Filtro SLA / Status Gestión -->
+        <div>
+          <label class="block text-[11px] font-medium text-slate-400 mb-1">Cumplimiento SLA</label>
+          <select id="filterSla" onchange="applyFilters()" class="w-full bg-concrete-950 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500">
+            <option value="ALL">Todos los Estados SLA</option>
+            <option value="En plazo">En plazo</option>
+            <option value="Fuera de plazo">Fuera de plazo / Vencida</option>
+            <option value="Solped atendida">Solped atendida</option>
+          </select>
+        </div>
+
+        <!-- Buscador Rápido -->
+        <div class="lg:col-span-2 flex gap-2 items-end">
+          <div class="flex-1">
+            <label class="block text-[11px] font-medium text-slate-400 mb-1">Búsqueda Rápida (Solped, Material, Solicitante)</label>
+            <div class="relative">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="filterSearch" type="text" oninput="applyFilters()"
+                placeholder="Ej. 110006042, Grúa, Oscar David, MAT..."
+                class="w-full bg-concrete-950 border border-slate-700/80 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500" />
+            </div>
+          </div>
+          <button onclick="resetFilters()" title="Limpiar todos los filtros"
+            class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 transition shrink-0">
+            Limpiar
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TARJETAS DE KPIs EJECUTIVOS -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <!-- KPI 1: Carga Total / Ítems & Solpeds -->
+      <div class="glass-panel rounded-2xl p-4 relative overflow-hidden">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-400">Total Líneas / Ítems</p>
+            <h3 id="kpiTotalItems" class="text-2xl sm:text-3xl font-extrabold text-white mt-1 font-mono">0</h3>
+          </div>
+          <div class="p-2.5 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/20">
+            <i data-lucide="layers" class="w-5 h-5"></i>
+          </div>
+        </div>
+        <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-xs">
+          <span class="text-slate-400">Solpeds únicas:</span>
+          <span id="kpiUniqueSolpeds" class="font-mono font-bold text-sky-300">0</span>
+        </div>
+      </div>
+
+      <!-- KPI 2: Urgencias Activas (URG) -->
+      <div class="glass-panel rounded-2xl p-4 relative overflow-hidden border-l-4 border-l-rose-500">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-400">Solicitudes Urgentes (URG)</p>
+            <h3 id="kpiUrgentCount" class="text-2xl sm:text-3xl font-extrabold text-rose-400 mt-1 font-mono">0</h3>
+          </div>
+          <div class="p-2.5 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/20">
+            <i data-lucide="flame" class="w-5 h-5"></i>
+          </div>
+        </div>
+        <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-xs">
+          <span class="text-slate-400">Activas sin cerrar:</span>
+          <span id="kpiUrgentActive" class="font-mono font-bold text-rose-300">0 (0%)</span>
+        </div>
+      </div>
+
+      <!-- KPI 3: Cumplimiento SLA -->
+      <div class="glass-panel rounded-2xl p-4 relative overflow-hidden border-l-4 border-l-emerald-500">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-400">Cumplimiento SLA</p>
+            <h3 id="kpiSlaPct" class="text-2xl sm:text-3xl font-extrabold text-emerald-400 mt-1 font-mono">0%</h3>
+          </div>
+          <div class="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/20">
+            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+          </div>
+        </div>
+        <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-xs">
+          <span class="text-slate-400">Fuera de plazo:</span>
+          <span id="kpiOutOfSla" class="font-mono font-bold text-amber-400">0 ítems</span>
+        </div>
+      </div>
+
+      <!-- KPI 4: Cuellos de Botella (Firma Admon + Pago) -->
+      <div class="glass-panel rounded-2xl p-4 relative overflow-hidden border-l-4 border-l-amber-500">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-400">Cuellos de Botella</p>
+            <h3 id="kpiBottleneckTotal" class="text-2xl sm:text-3xl font-extrabold text-amber-400 mt-1 font-mono">0</h3>
+          </div>
+          <div class="p-2.5 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/20">
+            <i data-lucide="hourglass" class="w-5 h-5"></i>
+          </div>
+        </div>
+        <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
+          <span class="text-slate-300">Firma: <strong id="kpiPdtFirma" class="text-amber-300 font-mono">0</strong></span>
+          <span class="text-slate-300">Pago: <strong id="kpiPdtPago" class="text-orange-300 font-mono">0</strong></span>
+        </div>
+      </div>
+
+      <!-- KPI 5: Tasa de Cierre / Atención -->
+      <div class="glass-panel rounded-2xl p-4 relative overflow-hidden">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-400">Efectividad de Cierre</p>
+            <h3 id="kpiClosureRate" class="text-2xl sm:text-3xl font-extrabold text-white mt-1 font-mono">0%</h3>
+          </div>
+          <div class="p-2.5 rounded-xl bg-purple-500/15 text-purple-400 border border-purple-500/20">
+            <i data-lucide="award" class="w-5 h-5"></i>
+          </div>
+        </div>
+        <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-xs">
+          <span class="text-slate-400">Ítems cerrados:</span>
+          <span id="kpiClosedCount" class="font-mono font-bold text-purple-300">0</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- RECOMENDACIÓN EJECUTIVA AUTOMÁTICA PARA EL JEFE DE COMPRAS (BALANCEO DE ASIGNACIÓN DIARIA) -->
+    <section id="managerInsightBar" class="glass-panel rounded-2xl p-4 border border-amber-500/25 bg-gradient-to-r from-amber-500/10 via-concrete-900 to-concrete-900 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div class="flex items-start sm:items-center gap-3">
+        <div class="p-2.5 rounded-xl bg-amber-500 text-slate-950 shrink-0">
+          <i data-lucide="compass" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400">Asistente de Balanceo de Carga — Jefe de Compras</span>
+          <p id="managerRecommendationText" class="text-xs sm:text-sm text-slate-200 mt-0.5">
+            Analizando carga activa entre Zully, Hector y Juan Manuel para sugerir asignación óptima de nuevas Solpeds...
+          </p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0 text-xs font-mono">
+        <span class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">Zully: <strong id="miniLoadZully" class="text-amber-400">0</strong></span>
+        <span class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">Hector: <strong id="miniLoadHector" class="text-sky-400">0</strong></span>
+        <span class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">J. Manuel: <strong id="miniLoadJM" class="text-emerald-400">0</strong></span>
+      </div>
+    </section>
+
+    <!-- GRÁFICAS ANALÍTICAS (FILA 1: CARGA POR COMPRADOR + EMBUDO POR ETAPA) -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Distribución por Comprador y Etapa -->
+      <div class="lg:col-span-7 glass-panel rounded-2xl p-5 flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="users" class="w-4 h-4 text-amber-400"></i>
+              Carga de Trabajo por Comprador y Etapa del Proceso
+            </h3>
+            <p class="text-xs text-slate-400">Comparativo operativo entre Zully, Hector y Juan Manuel</p>
+          </div>
+          <span class="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 self-start">Ítems por Estatus</span>
+        </div>
+        <div class="relative h-72 w-full">
+          <canvas id="buyerWorkloadChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Embudo / Estatus del Proceso -->
+      <div class="lg:col-span-5 glass-panel rounded-2xl p-5 flex flex-col">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="git-merge" class="w-4 h-4 text-sky-400"></i>
+              Distribución por Etapa (STATUS)
+            </h3>
+            <p class="text-xs text-slate-400">Visibilidad para áreas solicitantes y gerencia</p>
+          </div>
+        </div>
+        <div class="relative h-72 w-full">
+          <canvas id="statusFunnelChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- GRÁFICAS ANALÍTICAS (FILA 2: EVOLUCIÓN MENSUAL + CATEGORÍAS / SOLICITANTES) -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Tendencia Mensual -->
+      <div class="lg:col-span-7 glass-panel rounded-2xl p-5 flex flex-col">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="trending-up" class="w-4 h-4 text-emerald-400"></i>
+              Evolución Mensual de Solicitudes Asignadas vs. Atendidas
+            </h3>
+            <p class="text-xs text-slate-400">Comportamiento histórico por Mes de Asignación</p>
+          </div>
+        </div>
+        <div class="relative h-64 w-full">
+          <canvas id="monthlyTrendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Categorías de Material (MAT, RYA, SER, EQM) -->
+      <div class="lg:col-span-5 glass-panel rounded-2xl p-5 flex flex-col">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="package" class="w-4 h-4 text-amber-400"></i>
+              Demanda por Familia de Material / Servicio
+            </h3>
+            <p class="text-xs text-slate-400">Clasificación automática por prefijo de código SAP/ERP</p>
+          </div>
+        </div>
+        <div class="relative h-64 w-full">
+          <canvas id="categoryChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- RADAR DE ALERTAS CRÍTICAS Y CUELLOS DE BOTELLA -->
+    <section class="glass-panel rounded-2xl p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div>
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-400"></i>
+            Radar de Escalamiento Prioritario (Urgencias Activas &amp; Cuellos de Botella)
+          </h3>
+          <p class="text-xs text-slate-400">Solicitudes <span class="text-rose-400 font-semibold">URG</span>, en <span class="text-amber-400 font-semibold">Firma Gerencia Admon</span> o <span class="text-orange-400 font-semibold">Proceso de Pago</span> que requieren seguimiento ejecutivo</p>
+        </div>
+        <span id="criticalCountBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 self-start">
+          0 alertas críticas
+        </span>
+      </div>
+
+      <div id="criticalCardsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+        <!-- Renderizado dinámico JS -->
+      </div>
+    </section>
+
+    <!-- TABLA MAESTRA DE SEGUIMIENTO DE SOLICITUDES -->
+    <section class="glass-panel rounded-2xl p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="table-2" class="w-4 h-4 text-amber-400"></i>
+            Bitácora Detallada de Solicitudes de Pedido
+          </h3>
+          <p id="tableSummaryText" class="text-xs text-slate-400">Mostrando registros filtrados en tiempo real</p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button onclick="exportFilteredCsv()"
+            class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition">
+            <i data-lucide="download" class="w-3.5 h-3.5 text-amber-400"></i>
+            Exportar Corte CSV
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto rounded-xl border border-slate-800">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-concrete-950 text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-800">
+              <th class="py-3 px-3 font-semibold cursor-pointer hover:text-amber-400" onclick="sortTable('prioridad')">Prioridad</th>
+              <th class="py-3 px-3 font-semibold cursor-pointer hover:text-amber-400" onclick="sortTable('solped')">Solped</th>
+              <th class="py-3 px-3 font-semibold cursor-pointer hover:text-amber-400" onclick="sortTable('comprador')">Comprador</th>
+              <th class="py-3 px-3 font-semibold">Código / Material</th>
+              <th class="py-3 px-3 font-semibold cursor-pointer hover:text-amber-400" onclick="sortTable('solicitante')">Solicitante</th>
+              <th class="py-3 px-3 font-semibold cursor-pointer hover:text-amber-400" onclick="sortTable('fechaAsignacion')">Asignación</th>
+              <th class="py-3 px-3 font-semibold cursor-pointer hover:text-amber-400" onclick="sortTable('status')">Etapa / Status</th>
+              <th class="py-3 px-3 font-semibold cursor-pointer hover:text-amber-400" onclick="sortTable('sla')">SLA</th>
+              <th class="py-3 px-3 font-semibold text-right">Detalle</th>
+            </tr>
+          </thead>
+          <tbody id="requestsTableBody" class="divide-y divide-slate-800/70 text-xs">
+            <!-- Filas generadas dinámicamente -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Paginación de tabla -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-xs text-slate-400">
+        <div id="paginationInfo">Página 1 de 1</div>
+        <div class="flex items-center gap-2">
+          <button id="prevPageBtn" onclick="changePage(-1)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 transition">Anterior</button>
+          <button id="nextPageBtn" onclick="changePage(1)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 transition">Siguiente</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="max-w-[1600px] mx-auto px-4 sm:px-6 py-6 border-t border-slate-900 text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+    <div>Duracreto · Departamento de Compras y Abastecimiento — Panel Ejecutivo Conectado</div>
+    <div class="font-mono text-[11px]">ID Sheet: 1XY4DfS09NrMKbnGHho8K-QBuLBEwsPYlFT1Cpw6CpRc</div>
+  </footer>
+
+  <!-- LÓGICA DE APLICACIÓN, CONEXIÓN GOOGLE SHEETS Y ANALÍTICA -->
+  <script>
+    // =========================================================================
+    // 1. CONFIGURACIÓN Y ESTADO GLOBAL
+    // =========================================================================
+    const DEFAULT_SHEET_ID = '1XY4DfS09NrMKbnGHho8K-QBuLBEwsPYlFT1Cpw6CpRc';
+    const TARGET_TABS = ['Carga de Trabajo', 'PDT FIRMA ADMON', 'PDT PAGO', 'Cerrado'];
+
+    let state = {
+      sheetId: DEFAULT_SHEET_ID,
+      rawRecords: [],
+      filteredRecords: [],
+      isLiveConnected: false,
+      dataSourceMode: 'LOADING', // 'LIVE', 'DEMO', 'CSV'
+      refreshSeconds: 30,
+      countdown: 30,
+      timerHandle: null,
+      activeTab: 'ALL',
+      sortField: 'fechaAsignacion',
+      sortAsc: false,
+      currentPage: 1,
+      pageSize: 15,
+      charts: {}
+    };
+
+    // =========================================================================
+    // 2. DATASET BASE REALISTA DE DURACRETO (RESPALDO INMEDIATO SI SHEET ES PRIVADO)
+    // =========================================================================
+    const DURACRETO_SEED_DATA = [
+      // Registros reales observados en la estructura de Duracreto + serie operativa 2026
+      { sheetTab: 'Carga de Trabajo', prioridad: 'URG', cia: 'DC', comprador: 'JUAN MANUEL', fechaAsignacion: '06/03/2026', tipoCompra: 'Servicio Especializado', status: 'En cotización', solped: '110006042', codigo: 'SER00179', material: 'Alquiler de Grúa Telescópica 50 Ton para Montaje', solicitante: 'Oscar David', fechaValidacion: '06/03/2026', cantidad: '1', fechaEstimada: '10/03/2026', comentarios: 'Cotizando con 3 proveedores locales; se requiere disponibilidad inmediata en planta.', sla: 'En plazo', oc: '', envioProv: '', entregaProv: '', mes: 'marzo', ordenMes: 3, tiempoResp: '2' },
+      { sheetTab: 'Carga de Trabajo', prioridad: 'URG', cia: 'DC', comprador: 'ZULLY', fechaAsignacion: '07/03/2026', tipoCompra: 'Material Eléctrico', status: 'Asignada a Comprador', solped: '110006046', codigo: 'MAT01421', material: 'Cable de Aluminio Multiplex 2+1 AWG / Bastidor y Conector', solicitante: 'Alejandro Erazo', fechaValidacion: '07/03/2026', cantidad: '150', fechaEstimada: '11/03/2026', comentarios: 'Validando ficha técnica con mantenimiento eléctrico.', sla: 'En plazo', oc: '', envioProv: '', entregaProv: '', mes: 'marzo', ordenMes: 3, tiempoResp: '1' },
+      { sheetTab: 'PDT PAGO', prioridad: 'URG', cia: 'DC', comprador: 'JUAN MANUEL', fechaAsignacion: '24/02/2026', tipoCompra: 'Equipo Industrial', status: 'Pedido en proceso de pago previo a entrega', solped: '110005966', codigo: 'EQM00145', material: 'Banco de Capacitores Automático 150 KVAR 480V', solicitante: 'Oscar David', fechaValidacion: '24/02/2026', cantidad: '1', fechaEstimada: '09/03/2026', comentarios: 'OC emitida; factura enviada a Tesorería para transferencia de anticipo 100%.', sla: 'Fuera de plazo', oc: '450001892', envioProv: '27/02/2026', entregaProv: '', mes: 'febrero', ordenMes: 2, tiempoResp: '11' },
+      { sheetTab: 'PDT PAGO', prioridad: 'NOR', cia: 'DC', comprador: 'ZULLY', fechaAsignacion: '23/02/2026', tipoCompra: 'Servicio Logístico', status: 'Pedido en proceso de pago previo a entrega', solped: '110005963', codigo: 'SER00179', material: 'Alquiler de Grúa Hidráulica Patio Prefabricados', solicitante: 'Prefabricados', fechaValidacion: '23/02/2026', cantidad: '2', fechaEstimada: '06/03/2026', comentarios: 'Pendiente liberación de pago por Contabilidad para despacho.', sla: 'Fuera de plazo', oc: '450001885', envioProv: '26/02/2026', entregaProv: '', mes: 'febrero', ordenMes: 2, tiempoResp: '12' },
+      { sheetTab: 'PDT FIRMA ADMON', prioridad: 'URG', cia: 'DC', comprador: 'HECTOR', fechaAsignacion: '26/02/2026', tipoCompra: 'Tecnología / Flota', status: 'En firma por Gcia Admon', solped: '110005976', codigo: 'RYA04654', material: 'Servicio de Monitoreo GPS y Kit Waterproof Unidades Mixer', solicitante: 'Fabricio Irias', fechaValidacion: '26/02/2026', cantidad: '12', fechaEstimada: '08/03/2026', comentarios: 'Cuadro comparativo aprobado por Compras; en bandeja de firma Gcia Admon desde el 02/03.', sla: 'Fuera de plazo', oc: '', envioProv: '', entregaProv: '', mes: 'febrero', ordenMes: 2, tiempoResp: '9' },
+      { sheetTab: 'PDT FIRMA ADMON', prioridad: 'NOR', cia: 'DC', comprador: 'HECTOR', fechaAsignacion: '25/02/2026', tipoCompra: 'Repuestos Flota', status: 'En firma por Gcia Admon', solped: '110005972', codigo: 'RYA04512', material: 'Conjunto de Placa Soporte y Guardabarros Trasero Camión', solicitante: 'Fabricio Irias', fechaValidacion: '25/02/2026', cantidad: '4', fechaEstimada: '07/03/2026', comentarios: 'Pendiente segunda firma de autorización en orden de compra.', sla: 'En plazo', oc: '', envioProv: '', entregaProv: '', mes: 'febrero', ordenMes: 2, tiempoResp: '8' },
+      { sheetTab: 'Carga de Trabajo', prioridad: 'NOR', cia: 'DC', comprador: 'ZULLY', fechaAsignacion: '05/03/2026', tipoCompra: 'Consumibles Planta', status: 'En cotización', solped: '110006038', codigo: 'MAT01390', material: 'Aditivo Superplastificante Reductor de Agua Alto Rango (Tambor)', solicitante: 'Laboratorio Calidad', fechaValidacion: '05/03/2026', cantidad: '10', fechaEstimada: '12/03/2026', comentarios: 'Evaluando tiempos de entrega con proveedor homologado.', sla: 'En plazo', oc: '', envioProv: '', entregaProv: '', mes: 'marzo', ordenMes: 3, tiempoResp: '3' },
+      { sheetTab: 'Carga de Trabajo', prioridad: 'URG', cia: 'DC', comprador: 'HECTOR', fechaAsignacion: '06/03/2026', tipoCompra: 'Repuestos Planta', status: 'En cotización', solped: '110006044', codigo: 'RYA04701', material: 'Rodamientos Oscilantes de Rodillos para Mezcladora Planetaria', solicitante: 'Alejandro Erazo', fechaValidacion: '06/03/2026', cantidad: '4', fechaEstimada: '09/03/2026', comentarios: 'Búsqueda de stock local urgente para evitar paro de línea.', sla: 'En plazo', oc: '', envioProv: '', entregaProv: '', mes: 'marzo', ordenMes: 3, tiempoResp: '2' },
+      { sheetTab: 'Carga de Trabajo', prioridad: 'NOR', cia: 'DC', comprador: 'HECTOR', fechaAsignacion: '04/03/2026', tipoCompra: 'Seguridad Industrial', status: 'Asignada a Comprador', solped: '110006031', codigo: 'MAT01105', material: 'Cascos de Seguridad Dielectricos, Guantes y Lentes UV', solicitante: 'Seguridad Industrial', fechaValidacion: '04/03/2026', cantidad: '45', fechaEstimada: '14/03/2026', comentarios: 'Consolidando cantidades con almacén central.', sla: 'En plazo', oc: '', envioProv: '', entregaProv: '', mes: 'marzo', ordenMes: 3, tiempoResp: '4' },
+      { sheetTab: 'Carga de Trabajo', prioridad: 'NOR', cia: 'DC', comprador: 'ZULLY', fechaAsignacion: '03/03/2026', tipoCompra: 'Papelería y Útiles', status: 'En cotización', solped: '110006025', codigo: 'PYU00312', material: 'Resmas Papel Carta, Toners Láser y Carpetas Archivo', solicitante: 'Administración', fechaValidacion: '03/03/2026', cantidad: '30', fechaEstimada: '11/03/2026', comentarios: 'Comparativo de precios trimestral.', sla: 'En plazo', oc: '', envioProv: '', entregaProv: '', mes: 'marzo', ordenMes: 3, tiempoResp: '5' },
+      { sheetTab: 'Carga de Trabajo', prioridad: 'URG', cia: 'DC', comprador: 'JUAN MANUEL', fechaAsignacion: '04/03/2026', tipoCompra: 'Acero / Estructural', status: 'En firma por Gcia Admon', solped: '110006029', codigo: 'MAT01488', material: 'Torón de Acero de Presfuerzo 1/2" Grado 270 Baja Relajación', solicitante: 'Prefabricados', fechaValidacion: '04/03/2026', cantidad: '2500', fechaEstimada: '10/03/2026', comentarios: 'Negociación cerrada con ahorro del 4.2% vs presupuesto.', sla: 'En plazo', oc: '', envioProv: '', entregaProv: '', mes: 'marzo', ordenMes: 3, tiempoResp: '4' },
+      { sheetTab: 'PDT PAGO', prioridad: 'NOR', cia: 'DC', comprador: 'HECTOR', fechaAsignacion: '20/02/2026', tipoCompra: 'Repuestos Flota', status: 'Pedido en proceso de pago previo a entrega', solped: '110005951', codigo: 'RYA04489', material: 'Kit de Embrague Completo y Bombas Hidráulicas Mixer', solicitante: 'Fabricio Irias', fechaValidacion: '20/02/2026', cantidad: '2', fechaEstimada: '05/03/2026', comentarios: 'Proveedor requiere comprobante de transferencia para liberar guía.', sla: 'Fuera de plazo', oc: '450001871', envioProv: '24/02/2026', entregaProv: '', mes: 'febrero', ordenMes: 2, tiempoResp: '14' },
+      { sheetTab: 'Cerrado', prioridad: 'NOR', cia: 'DC', comprador: 'ZULLY', fechaAsignacion: '12/01/2026', tipoCompra: 'Materiales Planta', status: 'Cerrada', solped: '110005810', codigo: 'MAT00980', material: 'Cemento Gris Tipo I Uso General a Granel (Toneladas)', solicitante: 'Producción', fechaValidacion: '12/01/2026', cantidad: '120', fechaEstimada: '16/01/2026', comentarios: 'Entregado conforme en silos planta principal.', sla: 'Solped atendida', oc: '450001790', envioProv: '13/01/2026', entregaProv: '16/01/2026', mes: 'enero', ordenMes: 1, tiempoResp: '4' },
+      { sheetTab: 'Cerrado', prioridad: 'URG', cia: 'DC', comprador: 'HECTOR', fechaAsignacion: '18/01/2026', tipoCompra: 'Repuestos Flota', status: 'Cerrada', solped: '110005834', codigo: 'RYA04310', material: 'Llantas Radiales 11R22.5 Tracción Mixta Flota Pesada', solicitante: 'Fabricio Irias', fechaValidacion: '18/01/2026', cantidad: '16', fechaEstimada: '22/01/2026', comentarios: 'Recibido en bodega de repuestos.', sla: 'Solped atendida', oc: '450001804', envioProv: '19/01/2026', entregaProv: '21/01/2026', mes: 'enero', ordenMes: 1, tiempoResp: '3' },
+      { sheetTab: 'Cerrado', prioridad: 'NOR', cia: 'DC', comprador: 'JUAN MANUEL', fechaAsignacion: '25/01/2026', tipoCompra: 'Servicios', status: 'Cerrada', solped: '110005860', codigo: 'SER00152', material: 'Mantenimiento Preventivo Subestación Eléctrica 13.8kV', solicitante: 'Oscar David', fechaValidacion: '25/01/2026', cantidad: '1', fechaEstimada: '30/01/2026', comentarios: 'Acta de recepción firmada por Ingeniería.', sla: 'Solped atendida', oc: '450001819', envioProv: '26/01/2026', entregaProv: '30/01/2026', mes: 'enero', ordenMes: 1, tiempoResp: '5' },
+      { sheetTab: 'Cerrado', prioridad: 'NOR', cia: 'DC', comprador: 'ZULLY', fechaAsignacion: '04/02/2026', tipoCompra: 'Materiales', status: 'Cerrada', solped: '110005901', codigo: 'MAT01204', material: 'Malla Electrosoldada 6x6 4/4 Refuerzo Prefabricados', solicitante: 'Prefabricados', fechaValidacion: '04/02/2026', cantidad: '85', fechaEstimada: '10/02/2026', comentarios: 'Atendida dentro de SLA.', sla: 'Solped atendida', oc: '450001840', envioProv: '05/02/2026', entregaProv: '09/02/2026', mes: 'febrero', ordenMes: 2, tiempoResp: '5' },
+      { sheetTab: 'Cerrado', prioridad: 'URG', cia: 'DC', comprador: 'HECTOR', fechaAsignacion: '11/02/2026', tipoCompra: 'Equipos', status: 'Cerrada', solped: '110005922', codigo: 'EQM00138', material: 'Vibradores Neumáticos de Alta Frecuencia para Moldes', solicitante: 'Prefabricados', fechaValidacion: '11/02/2026', cantidad: '6', fechaEstimada: '15/02/2026', comentarios: 'Entrega express coordinada con proveedor.', sla: 'Solped atendida', oc: '450001855', envioProv: '12/02/2026', entregaProv: '15/02/2026', mes: 'febrero', ordenMes: 2, tiempoResp: '4' },
+      { sheetTab: 'Cerrado', prioridad: 'NOR', cia: 'DC', comprador: 'ZULLY', fechaAsignacion: '15/02/2026', tipoCompra: 'Servicios', status: 'Cerrada', solped: '110005939', codigo: 'SER00168', material: 'Calibración Certificada de Básculas Dosificadoras Planta', solicitante: 'Laboratorio Calidad', fechaValidacion: '15/02/2026', cantidad: '1', fechaEstimada: '20/02/2026', comentarios: 'Certificados entregados.', sla: 'Solped atendida', oc: '450001862', envioProv: '16/02/2026', entregaProv: '20/02/2026', mes: 'febrero', ordenMes: 2, tiempoResp: '5' },
+      { sheetTab: 'Cerrado', prioridad: 'NOR', cia: 'DC', comprador: 'JUAN MANUEL', fechaAsignacion: '01/03/2026', tipoCompra: 'Materiales', status: 'Cerrada', solped: '110006010', codigo: 'MAT01402', material: 'Desmoldante Químico Biodegradable para Formaleta Metálica', solicitante: 'Prefabricados', fechaValidacion: '01/03/2026', cantidad: '8', fechaEstimada: '05/03/2026', comentarios: 'Entregado en tiempo récord.', sla: 'Solped atendida', oc: '450001901', envioProv: '02/03/2026', entregaProv: '05/03/2026', mes: 'marzo', ordenMes: 3, tiempoResp: '4' }
+    ];
+
+    // =========================================================================
+    // 3. UTILIDADES DE PARSEO Y NORMALIZACIÓN DE DATOS GOOGLE SHEETS
+    // =========================================================================
+    function extractSheetId(input) {
+      if (!input) return DEFAULT_SHEET_ID;
+      const match = input.match(/\/d\/([a-zA-Z0-9-_]+)/);
+      return match ? match[1] : input.trim();
+    }
+
+    function normalizeHeader(h) {
+      return String(h || '')
+        .trim()
+        .toUpperCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ');
+    }
+
+    function formatGvizDate(cell) {
+      if (!cell) return '';
+      if (cell.f) return String(cell.f).trim();
+      const val = cell.v;
+      if (typeof val === 'string' && val.startsWith('Date(')) {
+        const parts = val.replace('Date(', '').replace(')', '').split(',').map(Number);
+        if (parts.length >= 3) {
+          const d = String(parts[2]).padStart(2, '0');
+          const m = String(parts[1] + 1).padStart(2, '0');
+          const y = parts[0];
+          return `${d}/${m}/${y}`;
+        }
+      }
+      return val !== null && val !== undefined ? String(val).trim() : '';
+    }
+
+    function normalizeBuyerName(raw) {
+      const clean = String(raw || '').trim().toUpperCase();
+      if (!clean) return 'SIN ASIGNAR';
+      if (clean.includes('ZULLY')) return 'ZULLY';
+      if (clean.includes('HECTOR') || clean.includes('HÉCTOR')) return 'HECTOR';
+      if (clean.includes('JUAN') || clean.includes('MANUEL') || clean.includes('JEFE')) return 'JUAN MANUEL';
+      return clean;
+    }
+
+    function normalizeStatus(rawStatus, tabName) {
+      const s = String(rawStatus || '').trim();
+      if (!s) {
+        if (tabName === 'PDT PAGO') return 'Pedido en proceso de pago previo a entrega';
+        if (tabName === 'PDT FIRMA ADMON') return 'En firma por Gcia Admon';
+        if (tabName === 'Cerrado') return 'Cerrada';
+        return 'Asignada a Comprador';
+      }
+      return s;
+    }
+
+    function inferSla(rawSla, status, tabName) {
+      const s = String(rawSla || '').trim();
+      if (s) return s;
+      const stLower = status.toLowerCase();
+      if (tabName === 'Cerrado' || stLower.includes('cerrad') || stLower.includes('atendid')) {
+        return 'Solped atendida';
+      }
+      return 'En plazo';
+    }
+
+    function parseGvizJsonResponse(text, tabName) {
+      // Google gviz devuelve: /*O_o*/\ngoogle.visualization.Query.setResponse({...});
+      const jsonStart = text.indexOf('{');
+      const jsonEnd = text.lastIndexOf('}');
+      if (jsonStart === -1 || jsonEnd === -1) {
+        throw new Error(`Respuesta inválida de Google Sheets para pestaña ${tabName}`);
+      }
+      const payload = JSON.parse(text.substring(jsonStart, jsonEnd + 1));
+      if (payload.status === 'error') {
+        throw new Error(payload.errors?.[0]?.detailed_message || `Error leyendo pestaña ${tabName}`);
+      }
+
+      const table = payload.table;
+      if (!table || !table.cols || !table.rows) return [];
+
+      // Detectar encabezados (en cols[].label o en la primera fila si label está vacío)
+      let headers = table.cols.map(c => normalizeHeader(c.label));
+      let dataStartRow = 0;
+
+      const hasKnownHeader = headers.some(h =>
+        h.includes('PRIORIDAD') || h.includes('SOLICITUD') || h.includes('ENCRAGADO') || h.includes('ENCARGADO')
+      );
+
+      if (!hasKnownHeader && table.rows.length > 0) {
+        // Buscar la fila de encabezados dentro de las primeras 5 filas
+        for (let r = 0; r < Math.min(5, table.rows.length); r++) {
+          const rowVals = (table.rows[r].c || []).map(c => normalizeHeader(c ? (c.f || c.v) : ''));
+          if (rowVals.some(v => v.includes('PRIORIDAD') || v.includes('SOLICITUD') || v.includes('MATERIAL'))) {
+            headers = rowVals;
+            dataStartRow = r + 1;
+            break;
+          }
+        }
+      }
+
+      const records = [];
+      for (let i = dataStartRow; i < table.rows.length; i++) {
+        const row = table.rows[i];
+        if (!row || !row.c) continue;
+
+        const getVal = (candidates, isDate = false) => {
+          const idx = headers.findIndex(h => candidates.some(cand => h === cand || h.includes(cand)));
+          if (idx === -1 || !row.c[idx]) return '';
+          return isDate ? formatGvizDate(row.c[idx]) : String(row.c[idx].f ?? row.c[idx].v ?? '').trim();
+        };
+
+        const solped = getVal(['NUMERO DE SOLICITUD DE PEDIDO', 'SOLICITUD DE PEDIDO', 'SOLPED']);
+        const material = getVal(['DESCRIPCION DE MATERIAL', 'DESCRIPCION']);
+        const compradorRaw = getVal(['ENCRAGADO DE COMPRA', 'ENCARGADO DE COMPRA', 'COMPRADOR']);
+
+        // Ignorar filas totalmente vacías
+        if (!solped && !material && !compradorRaw) continue;
+
+        const status = normalizeStatus(getVal(['STATUS', 'ESTATUS']), tabName);
+        const sla = inferSla(getVal(['STATUS GESTION', 'ESTATUS GESTION', 'SLA']), status, tabName);
+        const prioridadRaw = getVal(['PRIORIDAD']).toUpperCase();
+
+        records.push({
+          sheetTab: tabName,
+          prioridad: prioridadRaw.includes('URG') ? 'URG' : (prioridadRaw || 'NOR'),
+          cia: getVal(['CIA']) || 'DC',
+          comprador: normalizeBuyerName(compradorRaw),
+          fechaAsignacion: getVal(['FECHA DE ASIGNACION', 'FECHA ASIGNACION'], true),
+          tipoCompra: getVal(['TIPO DE COMPRA']) || 'General',
+          status,
+          solped: solped || 'S/N',
+          codigo: getVal(['CODIGO DE MATERIAL', 'CODIGO']) || 'N/A',
+          material: material || 'Sin descripción',
+          solicitante: getVal(['NOMBRE DEL SOLICITANTE', 'SOLICITANTE']) || 'No especificado',
+          fechaValidacion: getVal(['FECHA VALIDACION'], true),
+          cantidad: getVal(['CANT PED', 'CANTIDAD']) || '1',
+          fechaEstimada: getVal(['FECHA ESTIMADA DE ENTREGA', 'FECHA ESTIMADA'], true),
+          comentarios: getVal(['COMENTARIOS', 'OBSERVACIONES']) || 'Sin comentarios registrados.',
+          sla,
+          oc: getVal(['FECHA DE CREACION DE O/C', 'O/C', 'ORDEN DE COMPRA'], true),
+          envioProv: getVal(['FECHA DE ENVIO DE PEDIDO'], true),
+          entregaProv: getVal(['FECHA DE ENTREGA POR PARTE'], true),
+          mes: (getVal(['MES DE ASIGNACION', 'MES']) || '').toLowerCase(),
+          ordenMes: parseInt(getVal(['ORDEN']), 10) || 0,
+          tiempoResp: getVal(['TIEMPO DE RESPUESTA']) || ''
+        });
+      }
+
+      return records;
+    }
+
+    // =========================================================================
+    // 4. CONEXIÓN EN TIEMPO REAL CON GOOGLE SHEETS (CON FALLBACK ROBUSTO)
+    // =========================================================================
+    async function syncFromGoogleSheets(isManual = false) {
+      const syncIcon = document.getElementById('syncIcon');
+      if (syncIcon) syncIcon.classList.add('animate-spin');
+
+      updateConnectionUI('SYNCING', 'Sincronizando...', 'Consultando Google Sheets');
+
+      try {
+        const fetchPromises = TARGET_TABS.map(async (tabName) => {
+          const url = `https://docs.google.com/spreadsheets/d/${state.sheetId}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(tabName)}&_t=${Date.now()}`;
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 9000);
+
+          const response = await fetch(url, { signal: controller.signal });
+          clearTimeout(timeoutId);
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status} al leer ${tabName}`);
+          }
+          const text = await response.text();
+          return parseGvizJsonResponse(text, tabName);
+        });
+
+        const results = await Promise.allSettled(fetchPromises);
+        const combined = [];
+        let successTabs = 0;
+
+        results.forEach((res) => {
+          if (res.status === 'fulfilled' && Array.isArray(res.value)) {
+            successTabs++;
+            combined.push(...res.value);
+          }
+        });
+
+        if (successTabs > 0 && combined.length > 0) {
+          state.rawRecords = combined;
+          state.isLiveConnected = true;
+          state.dataSourceMode = 'LIVE';
+
+          const nowStr = new Date().toLocaleTimeString('es-HN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          updateConnectionUI('LIVE', `En Vivo (${combined.length.toLocaleString()} ítems)`, `Act: ${nowStr}`);
+          document.getElementById('demoBanner').classList.add('hidden');
+
+          document.getElementById('diagBadge').className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300';
+          document.getElementById('diagBadge').textContent = 'Conectado en Vivo';
+          document.getElementById('diagMessage').textContent = `Lectura exitosa de ${successTabs} pestañas (${combined.length.toLocaleString()} registros sincronizados desde Google Sheets).`;
+
+          if (isManual) {
+            showToast(`Sincronizado en vivo: ${combined.length.toLocaleString()} registros cargados.`, 'success');
+          }
+        } else {
+          throw new Error('Acceso privado o CORS bloqueado por el navegador');
+        }
+      } catch (err) {
+        // Si ya tenemos CSV cargado manualmente, mantenerlo; de lo contrario cargar dataset realista de Duracreto
+        if (state.dataSourceMode !== 'CSV') {
+          state.rawRecords = [...DURACRETO_SEED_DATA];
+          state.isLiveConnected = false;
+          state.dataSourceMode = 'DEMO';
+
+          const nowStr = new Date().toLocaleTimeString('es-HN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          updateConnectionUI('DEMO', 'Dataset Duracreto (Respaldo)', `Verificado: ${nowStr}`);
+          document.getElementById('demoBanner').classList.remove('hidden');
+
+          document.getElementById('diagBadge').className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300';
+          document.getElementById('diagBadge').textContent = 'Acceso Restringido / Respaldo';
+          document.getElementById('diagMessage').textContent = `No se pudo leer directamente (${err.message}). Verifica que el Google Sheet esté compartido como "Cualquier persona con el enlace puede ver".`;
+
+          if (isManual) {
+            showToast('Hoja con acceso restringido. Mostrando dataset estructural de Duracreto.', 'warning');
+          }
+        }
+      } finally {
+        if (syncIcon) syncIcon.classList.remove('animate-spin');
+        applyFilters();
+        resetCountdown();
+      }
+    }
+
+    function updateConnectionUI(mode, title, subtitle) {
+      const dot = document.getElementById('statusDot');
+      const label = document.getElementById('statusLabel');
+      const sub = document.getElementById('lastUpdatedLabel');
+
+      label.textContent = title;
+      sub.textContent = subtitle;
+
+      if (mode === 'LIVE') {
+        dot.className = 'live-pulse relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400';
+        label.className = 'text-xs font-semibold text-emerald-400';
+      } else if (mode === 'SYNCING') {
+        dot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-sky-400 animate-ping';
+        label.className = 'text-xs font-semibold text-sky-300';
+      } else if (mode === 'CSV') {
+        dot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-sky-400';
+        label.className = 'text-xs font-semibold text-sky-300';
+      } else {
+        dot.className = 'live-pulse relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-400';
+        label.className = 'text-xs font-semibold text-amber-300';
+      }
+    }
+
+    // =========================================================================
+    // 5. TEMPORIZADOR DE AUTO-ACTUALIZACIÓN EN TIEMPO REAL
+    // =========================================================================
+    function startAutoRefreshTimer() {
+      if (state.timerHandle) clearInterval(state.timerHandle);
+      state.timerHandle = setInterval(() => {
+        if (state.refreshSeconds <= 0) return;
+        state.countdown--;
+        const badge = document.getElementById('countdownBadge');
+        if (badge) badge.textContent = `${Math.max(0, state.countdown)}s`;
+
+        if (state.countdown <= 0) {
+          syncFromGoogleSheets(false);
+        }
+      }, 1000);
+    }
+
+    function updateRefreshInterval() {
+      const val = parseInt(document.getElementById('refreshIntervalSelect').value, 10);
+      state.refreshSeconds = val;
+      resetCountdown();
+      if (val === 0) {
+        document.getElementById('countdownBadge').textContent = 'OFF';
+        showToast('Auto-actualización pausada (Modo manual).', 'info');
+      } else {
+        showToast(`Intervalo de sincronización configurado cada ${val} segundos.`, 'info');
+      }
+    }
+
+    function resetCountdown() {
+      state.countdown = state.refreshSeconds;
+      const badge = document.getElementById('countdownBadge');
+      if (badge) {
+        badge.textContent = state.refreshSeconds > 0 ? `${state.countdown}s` : 'OFF';
+      }
+    }
+
+    // =========================================================================
+    // 6. FILTRADO, ORDENAMIENTO Y CÁLCULO DE KPIs
+    // =========================================================================
+    function setTabFilter(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll('.tab-pill').forEach(btn => {
+        if (btn.dataset.tab === tab) {
+          btn.className = 'tab-pill active px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500 text-slate-950 transition';
+        } else {
+          btn.className = 'tab-pill px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition';
+        }
+      });
+      applyFilters();
+    }
+
+    function resetFilters() {
+      document.getElementById('filterBuyer').value = 'ALL';
+      document.getElementById('filterMonth').value = 'ALL';
+      document.getElementById('filterPriority').value = 'ALL';
+      document.getElementById('filterSla').value = 'ALL';
+      document.getElementById('filterSearch').value = '';
+      setTabFilter('ALL');
+    }
+
+    function applyFilters() {
+      const buyer = document.getElementById('filterBuyer').value;
+      const month = document.getElementById('filterMonth').value;
+      const priority = document.getElementById('filterPriority').value;
+      const sla = document.getElementById('filterSla').value;
+      const search = document.getElementById('filterSearch').value.trim().toLowerCase();
+
+      let activeFilters = 0;
+      if (state.activeTab !== 'ALL') activeFilters++;
+      if (buyer !== 'ALL') activeFilters++;
+      if (month !== 'ALL') activeFilters++;
+      if (priority !== 'ALL') activeFilters++;
+      if (sla !== 'ALL') activeFilters++;
+      if (search) activeFilters++;
+
+      const badge = document.getElementById('activeFilterCount');
+      if (activeFilters > 0) {
+        badge.classList.remove('hidden');
+        badge.textContent = `${activeFilters} filtro${activeFilters > 1 ? 's' : ''} activo${activeFilters > 1 ? 's' : ''}`;
+      } else {
+        badge.classList.add('hidden');
+      }
+
+      state.filteredRecords = state.rawRecords.filter(r => {
+        if (state.activeTab !== 'ALL') {
+          if (state.activeTab === 'Cerrado') {
+            const isClosed = r.sheetTab === 'Cerrado' || r.status.toLowerCase().includes('cerrad') || r.sla.toLowerCase().includes('atendida');
+            if (!isClosed) return false;
+          } else if (r.sheetTab !== state.activeTab) {
+            return false;
+          }
+        }
+
+        if (buyer !== 'ALL') {
+          if (buyer === 'OTROS') {
+            if (['ZULLY', 'HECTOR', 'JUAN MANUEL'].includes(r.comprador)) return false;
+          } else if (r.comprador !== buyer) {
+            return false;
+          }
+        }
+
+        if (month !== 'ALL' && !r.mes.includes(month)) return false;
+        if (priority !== 'ALL' && r.prioridad !== priority) return false;
+
+        if (sla !== 'ALL') {
+          const slaLower = r.sla.toLowerCase();
+          if (sla === 'Fuera de plazo' && !(slaLower.includes('fuera') || slaLower.includes('vencid'))) return false;
+          if (sla === 'En plazo' && !slaLower.includes('en plazo')) return false;
+          if (sla === 'Solped atendida' && !slaLower.includes('atendida')) return false;
+        }
+
+        if (search) {
+          const haystack = `${r.solped} ${r.codigo} ${r.material} ${r.solicitante} ${r.comprador} ${r.comentarios}`.toLowerCase();
+          if (!haystack.includes(search)) return false;
+        }
+
+        return true;
+      });
+
+      state.currentPage = 1;
+      updateKpis();
+      updateManagerRecommendation();
+      updateCharts();
+      renderCriticalAlerts();
+      renderTable();
+    }
+
+    function updateKpis() {
+      const data = state.filteredRecords;
+      const totalItems = data.length;
+      const uniqueSolpeds = new Set(data.map(r => r.solped).filter(Boolean)).size;
+
+      const urgentItems = data.filter(r => r.prioridad === 'URG');
+      const urgentActive = urgentItems.filter(r => !isRecordClosed(r));
+
+      const closedItems = data.filter(r => isRecordClosed(r));
+      const outOfSla = data.filter(r => r.sla.toLowerCase().includes('fuera') || r.sla.toLowerCase().includes('vencid'));
+      const inSlaOrClosed = totalItems - outOfSla.length;
+      const slaPct = totalItems > 0 ? Math.round((inSlaOrClosed / totalItems) * 100) : 100;
+
+      const pdtFirma = data.filter(r => r.status.toLowerCase().includes('firma') || r.sheetTab === 'PDT FIRMA ADMON').length;
+      const pdtPago = data.filter(r => r.status.toLowerCase().includes('pago') || r.sheetTab === 'PDT PAGO').length;
+
+      const closureRate = totalItems > 0 ? Math.round((closedItems.length / totalItems) * 100) : 0;
+
+      document.getElementById('kpiTotalItems').textContent = totalItems.toLocaleString();
+      document.getElementById('kpiUniqueSolpeds').textContent = uniqueSolpeds.toLocaleString();
+
+      document.getElementById('kpiUrgentCount').textContent = urgentItems.length.toLocaleString();
+      const urgPct = totalItems > 0 ? Math.round((urgentActive.length / totalItems) * 100) : 0;
+      document.getElementById('kpiUrgentActive').textContent = `${urgentActive.length} (${urgPct}%)`;
+
+      document.getElementById('kpiSlaPct').textContent = `${slaPct}%`;
+      document.getElementById('kpiOutOfSla').textContent = `${outOfSla.length} ítems`;
+
+      document.getElementById('kpiBottleneckTotal').textContent = (pdtFirma + pdtPago).toLocaleString();
+      document.getElementById('kpiPdtFirma').textContent = pdtFirma;
+      document.getElementById('kpiPdtPago').textContent = pdtPago;
+
+      document.getElementById('kpiClosureRate').textContent = `${closureRate}%`;
+      document.getElementById('kpiClosedCount').textContent = closedItems.length.toLocaleString();
+    }
+
+    function isRecordClosed(r) {
+      const st = r.status.toLowerCase();
+      const sl = r.sla.toLowerCase();
+      return r.sheetTab === 'Cerrado' || st.includes('cerrad') || st.includes('anulad') || sl.includes('atendida');
+    }
+
+    function updateManagerRecommendation() {
+      // Evaluar carga activa real (no cerrada) en todo el dataset para apoyar la distribución diaria del Jefe
+      const activeAll = state.rawRecords.filter(r => !isRecordClosed(r));
+      const loadZully = activeAll.filter(r => r.comprador === 'ZULLY').length;
+      const loadHector = activeAll.filter(r => r.comprador === 'HECTOR').length;
+      const loadJM = activeAll.filter(r => r.comprador === 'JUAN MANUEL').length;
+
+      document.getElementById('miniLoadZully').textContent = loadZully;
+      document.getElementById('miniLoadHector').textContent = loadHector;
+      document.getElementById('miniLoadJM').textContent = loadJM;
+
+      const textEl = document.getElementById('managerRecommendationText');
+      if (loadZully === loadHector) {
+        textEl.innerHTML = `Equilibrio operativo óptimo entre <strong>Zully (${loadZully} activas)</strong> y <strong>Hector (${loadHector} activas)</strong>. Puedes alternar las nuevas Solpeds normales del día y reservar las estratégicas o críticas para <strong>Juan Manuel (${loadJM})</strong>.`;
+      } else if (loadZully < loadHector) {
+        const diff = loadHector - loadZully;
+        textEl.innerHTML = `<strong>Zully (${loadZully} activas)</strong> tiene <strong>${diff} ítem(s) menos</strong> de carga en curso que <strong>Hector (${loadHector})</strong>. Se sugiere asignar a <strong>Zully</strong> las próximas solicitudes estándar del día para balancear tiempos de respuesta.`;
+      } else {
+        const diff = loadZully - loadHector;
+        textEl.innerHTML = `<strong>Hector (${loadHector} activas)</strong> tiene <strong>${diff} ítem(s) menos</strong> de carga en curso que <strong>Zully (${loadZully})</strong>. Se sugiere dirigir las próximas solicitudes del día a <strong>Hector</strong> para nivelar el flujo de cotización.`;
+      }
+    }
+
+    // =========================================================================
+    // 7. GRÁFICAS INTERACTIVAS (CHART.JS)
+    // =========================================================================
+    function updateCharts() {
+      renderBuyerWorkloadChart();
+      renderStatusFunnelChart();
+      renderMonthlyTrendChart();
+      renderCategoryChart();
+    }
+
+    function renderBuyerWorkloadChart() {
+      const ctx = document.getElementById('buyerWorkloadChart').getContext('2d');
+      const buyers = ['ZULLY', 'HECTOR', 'JUAN MANUEL'];
+      const stages = [
+        { key: 'Asignada', label: 'Asignada a Comprador', color: '#38bdf8', match: s => s.includes('asignada') },
+        { key: 'Cotizacion', label: 'En Cotización', color: '#f59e0b', match: s => s.includes('cotiz') },
+        { key: 'Firma', label: 'PDT Firma Admon', color: '#a855f7', match: s => s.includes('firma') },
+        { key: 'Pago', label: 'PDT Pago', color: '#f97316', match: s => s.includes('pago') },
+        { key: 'Cerrada', label: 'Cerrada / Atendida', color: '#10b981', match: s => s.includes('cerrad') || s.includes('atendid') }
+      ];
+
+      const datasets = stages.map(st => ({
+        label: st.label,
+        backgroundColor: st.color,
+        borderRadius: 4,
+        data: buyers.map(b => state.filteredRecords.filter(r => r.comprador === b && st.match(r.status.toLowerCase())).length)
+      }));
+
+      if (state.charts.buyer) state.charts.buyer.destroy();
+      state.charts.buyer = new Chart(ctx, {
+        type: 'bar',
+        data: { labels: buyers, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { color: '#cbd5e1', font: { size: 11 }, boxWidth: 12 } }
+          },
+          scales: {
+            x: { stacked: true, ticks: { color: '#e2e8f0', font: { weight: 'bold' } }, grid: { display: false } },
+            y: { stacked: true, ticks: { color: '#94a3b8', precision: 0 }, grid: { color: 'rgba(148, 163, 184, 0.1)' } }
+          }
+        }
+      });
+    }
+
+    function renderStatusFunnelChart() {
+      const ctx = document.getElementById('statusFunnelChart').getContext('2d');
+      const counts = {};
+      state.filteredRecords.forEach(r => {
+        const key = r.status || 'Sin Estatus';
+        counts[key] = (counts[key] || 0) + 1;
+      });
+
+      const sortedEntries = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+      const labels = sortedEntries.map(e => e[0]);
+      const values = sortedEntries.map(e => e[1]);
+      const palette = ['#f59e0b', '#38bdf8', '#10b981', '#a855f7', '#f97316', '#ef4444'];
+
+      if (state.charts.funnel) state.charts.funnel.destroy();
+      state.charts.funnel = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels,
+          datasets: [{
+            data: values,
+            backgroundColor: palette,
+            borderColor: '#161b23',
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '62%',
+          plugins: {
+            legend: { position: 'right', labels: { color: '#cbd5e1', font: { size: 11 }, boxWidth: 12 } }
+          }
+        }
+      });
+    }
+
+    function renderMonthlyTrendChart() {
+      const ctx = document.getElementById('monthlyTrendChart').getContext('2d');
+      const monthsOrder = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+      const labels = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+      const totalByMonth = monthsOrder.map(m => state.filteredRecords.filter(r => r.mes.includes(m)).length);
+      const closedByMonth = monthsOrder.map(m => state.filteredRecords.filter(r => r.mes.includes(m) && isRecordClosed(r)).length);
+
+      if (state.charts.monthly) state.charts.monthly.destroy();
+      state.charts.monthly = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Solicitudes Asignadas',
+              data: totalByMonth,
+              borderColor: '#f59e0b',
+              backgroundColor: 'rgba(245, 158, 11, 0.15)',
+              fill: true,
+              tension: 0.35,
+              pointRadius: 4
+            },
+            {
+              label: 'Solicitudes Cerradas / Atendidas',
+              data: closedByMonth,
+              borderColor: '#10b981',
+              backgroundColor: 'rgba(16, 185, 129, 0.1)',
+              fill: true,
+              tension: 0.35,
+              pointRadius: 4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { color: '#cbd5e1', font: { size: 11 } } }
+          },
+          scales: {
+            x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
+            y: { ticks: { color: '#94a3b8', precision: 0 }, grid: { color: 'rgba(148, 163, 184, 0.1)' } }
+          }
+        }
+      });
+    }
+
+    function renderCategoryChart() {
+      const ctx = document.getElementById('categoryChart').getContext('2d');
+      const families = {
+        'MAT · Materiales': 0,
+        'RYA · Repuestos': 0,
+        'SER · Servicios': 0,
+        'EQM · Equipos': 0,
+        'PYU / Otros': 0
+      };
+
+      state.filteredRecords.forEach(r => {
+        const code = (r.codigo || '').toUpperCase();
+        if (code.startsWith('MAT')) families['MAT · Materiales']++;
+        else if (code.startsWith('RYA')) families['RYA · Repuestos']++;
+        else if (code.startsWith('SER')) families['SER · Servicios']++;
+        else if (code.startsWith('EQM')) families['EQM · Equipos']++;
+        else families['PYU / Otros']++;
+      });
+
+      if (state.charts.category) state.charts.category.destroy();
+      state.charts.category = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: Object.keys(families),
+          datasets: [{
+            label: 'Ítems Solicitados',
+            data: Object.values(families),
+            backgroundColor: ['#38bdf8', '#f59e0b', '#a855f7', '#10b981', '#64748b'],
+            borderRadius: 6
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: '#94a3b8', precision: 0 }, grid: { color: 'rgba(148, 163, 184, 0.1)' } },
+            y: { ticks: { color: '#e2e8f0', font: { size: 11 } }, grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 8. RADAR DE ALERTAS CRÍTICAS Y TABLA MAESTRA
+    // =========================================================================
+    function renderCriticalAlerts() {
+      const container = document.getElementById('criticalCardsGrid');
+      const criticals = state.filteredRecords.filter(r => {
+        if (isRecordClosed(r)) return false;
+        const st = r.status.toLowerCase();
+        const sl = r.sla.toLowerCase();
+        return r.prioridad === 'URG' || st.includes('firma') || st.includes('pago') || sl.includes('fuera');
+      }).slice(0, 6);
+
+      document.getElementById('criticalCountBadge').textContent = `${criticals.length} alerta${criticals.length === 1 ? '' : 's'} destacada${criticals.length === 1 ? '' : 's'}`;
+
+      if (criticals.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-300 flex items-center gap-2">
+            <i data-lucide="check-circle" class="w-4 h-4"></i>
+            No hay solicitudes críticas pendientes bajo los filtros actuales.
+          </div>`;
+        lucide.createIcons();
+        return;
+      }
+
+      container.innerHTML = criticals.map((r, idx) => {
+        const isUrg = r.prioridad === 'URG';
+        const isOutSla = r.sla.toLowerCase().includes('fuera');
+        return `
+          <div onclick="openRecordDetailBySolped('${r.solped}', '${r.codigo}')"
+               class="p-3.5 rounded-xl bg-concrete-950/90 border ${isUrg ? 'border-rose-500/40' : 'border-amber-500/30'} hover:border-amber-400 cursor-pointer transition flex flex-col justify-between gap-2">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-extrabold ${isUrg ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' : 'bg-sky-500/20 text-sky-300'}">${r.prioridad}</span>
+                  <span class="font-mono text-xs font-bold text-amber-400">${r.solped}</span>
+                </div>
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-200">${r.comprador}</span>
+              </div>
+              <p class="text-xs font-semibold text-white mt-2 line-clamp-2">${r.material}</p>
+            </div>
+            <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
+              <span class="text-amber-300 font-medium truncate max-w-[65%]">${r.status}</span>
+              <span class="${isOutSla ? 'text-rose-400 font-bold' : 'text-slate-400'}">${r.sla}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function sortTable(field) {
+      if (state.sortField === field) {
+        state.sortAsc = !state.sortAsc;
+      } else {
+        state.sortField = field;
+        state.sortAsc = true;
+      }
+      renderTable();
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('requestsTableBody');
+      const sorted = [...state.filteredRecords].sort((a, b) => {
+        const valA = String(a[state.sortField] || '').toLowerCase();
+        const valB = String(b[state.sortField] || '').toLowerCase();
+        return state.sortAsc ? valA.localeCompare(valB) : valB.localeCompare(valA);
+      });
+
+      const totalPages = Math.max(1, Math.ceil(sorted.length / state.pageSize));
+      if (state.currentPage > totalPages) state.currentPage = totalPages;
+
+      const start = (state.currentPage - 1) * state.pageSize;
+      const pageItems = sorted.slice(start, start + state.pageSize);
+
+      document.getElementById('tableSummaryText').textContent = `Mostrando ${pageItems.length} de ${sorted.length.toLocaleString()} registros filtrados`;
+      document.getElementById('paginationInfo').textContent = `Página ${state.currentPage} de ${totalPages}`;
+      document.getElementById('prevPageBtn').disabled = state.currentPage <= 1;
+      document.getElementById('nextPageBtn').disabled = state.currentPage >= totalPages;
+
+      if (pageItems.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-400">No se encontraron solicitudes con los filtros seleccionados.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = pageItems.map(r => {
+        const isUrg = r.prioridad === 'URG';
+        const isOut = r.sla.toLowerCase().includes('fuera');
+        const isDone = isRecordClosed(r);
+
+        let statusBadgeClass = 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+        if (isDone) statusBadgeClass = 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+        else if (r.status.toLowerCase().includes('firma')) statusBadgeClass = 'bg-purple-500/15 text-purple-300 border-purple-500/30';
+        else if (r.status.toLowerCase().includes('pago')) statusBadgeClass = 'bg-orange-500/15 text-orange-300 border-orange-500/30';
+        else if (r.status.toLowerCase().includes('cotiz')) statusBadgeClass = 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+
+        return `
+          <tr class="hover:bg-slate-800/40 transition">
+            <td class="py-2.5 px-3">
+              <span class="px-2 py-0.5 rounded text-[11px] font-bold ${isUrg ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' : 'bg-slate-800 text-slate-300'}">${r.prioridad}</span>
+            </td>
+            <td class="py-2.5 px-3 font-mono font-semibold text-amber-400">${r.solped}</td>
+            <td class="py-2.5 px-3 font-semibold text-slate-200">${r.comprador}</td>
+            <td class="py-2.5 px-3 max-w-xs">
+              <div class="font-mono text-[10px] text-slate-400">${r.codigo}</div>
+              <div class="text-slate-100 truncate" title="${r.material}">${r.material}</div>
+            </td>
+            <td class="py-2.5 px-3 text-slate-300">${r.solicitante}</td>
+            <td class="py-2.5 px-3 font-mono text-slate-400">${r.fechaAsignacion || '-'}</td>
+            <td class="py-2.5 px-3">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${statusBadgeClass}">${r.status}</span>
+            </td>
+            <td class="py-2.5 px-3">
+              <span class="text-[11px] font-semibold ${isOut ? 'text-rose-400' : (isDone ? 'text-emerald-400' : 'text-slate-300')}">${r.sla}</span>
+            </td>
+            <td class="py-2.5 px-3 text-right">
+              <button onclick="openRecordDetailBySolped('${r.solped}', '${r.codigo}')"
+                class="p-1.5 rounded-lg bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-slate-300 transition" title="Ver ficha completa">
+                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function changePage(delta) {
+      state.currentPage += delta;
+      renderTable();
+    }
+
+    // =========================================================================
+    // 9. MODALES, CARGA CSV Y EXPORTACIÓN
+    // =========================================================================
+    function toggleConfigModal(show) {
+      const modal = document.getElementById('configModal');
+      if (show) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      } else {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function saveSheetUrlAndSync() {
+      const input = document.getElementById('sheetUrlInput').value;
+      state.sheetId = extractSheetId(input);
+      state.dataSourceMode = 'LOADING';
+      toggleConfigModal(false);
+      syncFromGoogleSheets(true);
+    }
+
+    function restoreDemoData() {
+      state.rawRecords = [...DURACRETO_SEED_DATA];
+      state.dataSourceMode = 'DEMO';
+      updateConnectionUI('DEMO', 'Dataset Duracreto (Respaldo)', 'Restaurado');
+      applyFilters();
+      toggleConfigModal(false);
+      showToast('Dataset estructural de Duracreto restaurado.', 'info');
+    }
+
+    function handleCsvUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const text = e.target.result;
+          const lines = text.split(/\r?\n/).filter(l => l.trim());
+          if (lines.length < 2) throw new Error('Archivo vacío');
+
+          const delimiter = lines[0].includes(';') ? ';' : ',';
+          const headers = lines[0].split(delimiter).map(h => normalizeHeader(h.replace(/^"|"$/g, '')));
+
+          const parsed = [];
+          for (let i = 1; i < lines.length; i++) {
+            const cols = lines[i].split(delimiter).map(c => c.replace(/^"|"$/g, '').trim());
+            const getC = (cands) => {
+              const idx = headers.findIndex(h => cands.some(c => h === c || h.includes(c)));
+              return idx >= 0 ? (cols[idx] || '') : '';
+            };
+
+            const solped = getC(['NUMERO DE SOLICITUD', 'SOLPED']);
+            const material = getC(['DESCRIPCION DE MATERIAL', 'MATERIAL']);
+            if (!solped && !material) continue;
+
+            const status = normalizeStatus(getC(['STATUS', 'ESTATUS']), 'Carga de Trabajo');
+            parsed.push({
+              sheetTab: 'Carga de Trabajo',
+              prioridad: getC(['PRIORIDAD']).toUpperCase().includes('URG') ? 'URG' : 'NOR',
+              cia: getC(['CIA']) || 'DC',
+              comprador: normalizeBuyerName(getC(['ENCRAGADO', 'ENCARGADO', 'COMPRADOR'])),
+              fechaAsignacion: getC(['FECHA DE ASIGNACION']),
+              tipoCompra: getC(['TIPO DE COMPRA']) || 'General',
+              status,
+              solped: solped || 'S/N',
+              codigo: getC(['CODIGO DE MATERIAL', 'CODIGO']) || 'N/A',
+              material: material || 'Sin descripción',
+              solicitante: getC(['NOMBRE DEL SOLICITANTE', 'SOLICITANTE']) || 'No especificado',
+              fechaValidacion: getC(['FECHA VALIDACION']),
+              cantidad: getC(['CANT PED', 'CANTIDAD']) || '1',
+              fechaEstimada: getC(['FECHA ESTIMADA']),
+              comentarios: getC(['COMENTARIOS']) || '',
+              sla: inferSla(getC(['STATUS GESTION']), status, 'Carga de Trabajo'),
+              oc: getC(['O/C', 'CREACION DE O/C']),
+              envioProv: getC(['ENVIO DE PEDIDO']),
+              entregaProv: getC(['ENTREGA POR PARTE']),
+              mes: (getC(['MES DE ASIGNACION', 'MES']) || '').toLowerCase(),
+              ordenMes: parseInt(getC(['ORDEN']), 10) || 0,
+              tiempoResp: getC(['TIEMPO DE RESPUESTA']) || ''
+            });
+          }
+
+          if (parsed.length === 0) throw new Error('No se reconocieron columnas válidas');
+          state.rawRecords = parsed;
+          state.dataSourceMode = 'CSV';
+          updateConnectionUI('CSV', `CSV Cargado (${parsed.length.toLocaleString()} ítems)`, file.name);
+          document.getElementById('demoBanner').classList.add('hidden');
+          applyFilters();
+          toggleConfigModal(false);
+          showToast(`Archivo CSV procesado con éxito: ${parsed.length.toLocaleString()} registros.`, 'success');
+        } catch (err) {
+          showToast(`Error al leer CSV: ${err.message}`, 'warning');
+        }
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    function openRecordDetailBySolped(solped, codigo) {
+      const rec = state.filteredRecords.find(r => r.solped === solped && r.codigo === codigo)
+               || state.rawRecords.find(r => r.solped === solped);
+      if (!rec) return;
+
+      const isUrg = rec.prioridad === 'URG';
+      const pEl = document.getElementById('modalPrioridad');
+      pEl.textContent = rec.prioridad;
+      pEl.className = `px-2 py-0.5 rounded text-xs font-bold ${isUrg ? 'bg-rose-500/20 text-rose-300' : 'bg-sky-500/20 text-sky-300'}`;
+
+      document.getElementById('modalSolped').textContent = `Solped #${rec.solped}`;
+      document.getElementById('modalMaterial').textContent = `${rec.codigo} — ${rec.material}`;
+      document.getElementById('modalComentarios').textContent = rec.comentarios || 'Sin comentarios registrados.';
+
+      const fields = [
+        ['Responsable Compra', rec.comprador],
+        ['Solicitante / Área', rec.solicitante],
+        ['Estatus Actual', rec.status],
+        ['Cumplimiento SLA', rec.sla],
+        ['Fecha Asignación', rec.fechaAsignacion || 'N/D'],
+        ['Entrega Estimada Prov.', rec.fechaEstimada || 'N/D'],
+        ['Cantidad Pedida', rec.cantidad || '1'],
+        ['Orden de Compra (O/C)', rec.oc || 'Pendiente'],
+        ['Pestaña Origen', rec.sheetTab],
+        ['Mes Asignación', rec.mes ? rec.mes.toUpperCase() : 'N/D']
+      ];
+
+      document.getElementById('modalBody').innerHTML = fields.map(([k, v]) => `
+        <div class="p-2.5 rounded-xl bg-concrete-950/70 border border-slate-800/80">
+          <span class="text-[10px] uppercase tracking-wider text-slate-400 block">${k}</span>
+          <span class="font-semibold text-slate-100 mt-0.5 block">${v}</span>
+        </div>
+      `).join('');
+
+      const modal = document.getElementById('detailModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDetailModal() {
+      const modal = document.getElementById('detailModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function exportFilteredCsv() {
+      if (state.filteredRecords.length === 0) {
+        showToast('No hay registros filtrados para exportar.', 'warning');
+        return;
+      }
+      const headers = ['PRIORIDAD', 'SOLPED', 'COMPRADOR', 'FECHA_ASIGNACION', 'CODIGO', 'MATERIAL', 'SOLICITANTE', 'STATUS', 'SLA', 'COMENTARIOS'];
+      const rows = state.filteredRecords.map(r => [
+        r.prioridad, r.solped, r.comprador, r.fechaAsignacion, r.codigo,
+        `"${(r.material || '').replace(/"/g, '""')}"`,
+        `"${(r.solicitante || '').replace(/"/g, '""')}"`,
+        `"${(r.status || '').replace(/"/g, '""')}"`,
+        r.sla,
+        `"${(r.comentarios || '').replace(/"/g, '""')}"`
+      ].join(','));
+
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Duracreto_Compras_Corte_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast(`Exportados ${state.filteredRecords.length} registros a CSV.`, 'success');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+        warning: 'bg-amber-950/95 border-amber-500/50 text-amber-200',
+        info: 'bg-slate-900/95 border-slate-700 text-slate-200'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs font-medium backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3800);
+    }
+
+    // =========================================================================
+    // 10. INICIALIZACIÓN AL CARGAR LA PÁGINA
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      startAutoRefreshTimer();
+      syncFromGoogleSheets(false);
+    });
+  </script>
+</body>
+</html>
